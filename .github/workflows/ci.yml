@@ -1,0 +1,54 @@
+name: Automated Test Failure Analysis CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test-and-analyze:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install Chrome & ChromeDriver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y google-chrome-stable
+
+      - name: Run Meta-Tests for Analyzer
+        run: |
+          pytest tests/analyzer_unit/
+
+      - name: Run Pytest & Selenium Test Suite with Analyzer Plugin
+        continue-on-error: true
+        run: |
+          python -m analyzer run --pytest-args "tests/"
+
+      - name: Generate HTML Failure Dashboard
+        run: |
+          python -m analyzer report --out reports/failure_dashboard.html
+
+      - name: Upload Analyzer DB and Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: analyzer-database-and-artifacts
+          path: |
+            ./.analyzer/analyzer.db
+            ./.analyzer/artifacts/
+            reports/failure_dashboard.html
+          retention-days: 14
